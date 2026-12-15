@@ -13,11 +13,13 @@ set -e
 HOME_DIR="$(cd "$(dirname "$0")" && pwd)"
 VOWC="${VOWC:-vowc}"
 command -v "$VOWC" >/dev/null 2>&1 || { echo "creed needs the Vow compiler: install it from https://github.com/helloodokai/vow or set VOWC" >&2; exit 2; }
+case "$VOWC" in */*) VOWC="$(cd "$(dirname "$VOWC")" && pwd)/$(basename "$VOWC")" ;; esac   # still right after a cd
 
 BIN="$HOME_DIR/.build/creed"
 mkdir -p "$HOME_DIR/.build"
 if [ ! -x "$BIN" ] || [ -n "$(find "$HOME_DIR" -maxdepth 1 -name '*.vow' -newer "$BIN")" ]; then
-  "$VOWC" build "$HOME_DIR/main.vow" -o "$BIN" --release
+  # from creed's own folder, so a vowc folder where you run this can't stand in for the compiler
+  (cd "$HOME_DIR" && "$VOWC" build main.vow -o "$BIN" --release)
 fi
 
 RED_TEAM=""
