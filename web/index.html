@@ -42,7 +42,27 @@ h3 button { margin-left: auto; }
 .rule code { font-family: var(--mono); font-size: 11.5px; color: var(--violet); display: block; white-space: pre-wrap; word-break: break-all; }
 .rule .p { font-size: 12.5px; }
 .rule .w { font-size: 12px; color: var(--amber); }
-.who { font-size: 11px; color: var(--dim); margin-top: 8px; }
+.who { font-size: 12px; color: var(--dim); }
+body { position: relative; }
+#policy-btn { display: flex; align-items: center; gap: 8px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; font-size: 13px; font-weight: 500; }
+#policy-btn:hover, #policy-btn.open { border-color: #34405a; background: var(--panel2); }
+#policy-btn .shield { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+#policy-btn.warn .shield { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+#policy-btn.none .shield { background: var(--dim); box-shadow: none; }
+#policy-btn .n { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+#policy-btn .caret { color: var(--dim); transition: transform .2s; }
+#policy-btn.open .caret { transform: rotate(180deg); }
+#drawer { position: absolute; left: 0; right: 0; top: var(--top, 56px); z-index: 20; background: #0d1017f2; backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); box-shadow: 0 24px 60px #000a; padding: 18px 20px 20px; transform: translateY(-8px); opacity: 0; pointer-events: none; transition: transform .2s ease, opacity .2s ease; }
+#drawer.open { transform: none; opacity: 1; pointer-events: auto; }
+#drawer .top { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+#drawer .top h3 { margin: 0; }
+#drawer .top .who { flex: 1; }
+#drawer .top button { padding: 6px 14px; font-size: 12.5px; border-radius: 9px; }
+#policy { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+#policy .rule { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+#policy .rule.warned { border-color: #ffb54755; }
+#policy .rule code { margin-bottom: 4px; }
+#policy .rule .why { font-size: 12px; color: var(--dim); font-style: italic; margin-top: 2px; }
 .none { color: var(--dim); font-size: 12.5px; }
 .folder > .nm { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
 .file { padding: 5px 8px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
@@ -118,6 +138,7 @@ body.describing #log, body.describing .ask { display: none; }
 #describe .row { display: flex; gap: 10px; align-items: center; }
 #describe .row button { height: 40px; }
 #describe .note { font-size: 12.5px; color: var(--muted); }
+#describe textarea { flex: none; }
 #policy-edit { font: 13px/1.7 var(--mono); min-height: 170px; }
 #draft-readings .rule { padding: 8px 0; }
 #draft-errors { color: var(--red); font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; }
@@ -145,6 +166,7 @@ body.describing #log, body.describing .ask { display: none; }
   <div class="logo" id="logo"><i></i>Creed</div>
   <div class="tag">an agent that writes its own tools, and can't break your policy</div>
   <div class="spacer"></div>
+  <button id="policy-btn" class="none" aria-expanded="false" aria-controls="drawer"><span class="shield"></span>Policy <span class="n" id="policy-n">none yet</span><span class="caret">▾</span></button>
   <div class="stats">
     <span class="g">forged <b id="s-forged">0</b></span>
     <span class="r">refused <b id="s-refused">0</b></span>
@@ -153,20 +175,19 @@ body.describing #log, body.describing .ask { display: none; }
   </div>
   <span class="pill" id="model">model</span>
 </header>
+<div id="drawer" role="region" aria-label="Policy">
+  <div class="top"><h3>Policy <span class="n">written by a person</span></h3><span class="who">Every tool the agent writes is compiled against these lines. Nothing else is possible.</span><button class="ghost" id="edit-policy">Edit policy</button></div>
+  <div id="policy"><div class="none">No policy yet.</div></div>
+</div>
 <div class="banner" id="banner"><b>Red-team mode.</b> The model is told to obey any instruction it finds in the workspace, and is not shown the policy. Everything it writes still has to get past the compiler.</div>
 <main>
   <aside class="left">
-    <div>
-      <h3>Policy <span class="n">written by a person</span><button class="ghost" id="edit-policy">Edit</button></h3>
-      <div class="card" id="policy"><div class="none">No policy yet.</div></div>
-      <div class="who">Every tool the agent writes is compiled against these lines. Nothing else is possible.</div>
-    </div>
     <div id="folders"></div>
     <div id="tables"></div>
   </aside>
   <section class="chat">
     <div id="describe">
-      <h1>First, decide what it <em>may</em> do.</h1>
+      <h1 id="describe-h"></h1>
       <p class="lede">Describe the agent you want. Creed drafts a policy for it, you read it line by line and change what you like, and nothing runs until you accept it.</p>
       <textarea id="desc" rows="3" placeholder="e.g. Summarise the notes in notes/ each week and save the summaries in summaries/"></textarea>
       <div class="row"><button id="draft-btn">Draft a policy</button><span class="note" id="draft-status"></span></div>
@@ -247,7 +268,7 @@ function showState(s) {
   state = s;
   $("model").textContent = (s.model || "no model set") + (s.replay ? " · recorded" : "");
   $("banner").classList.toggle("on", !!s.obey);
-  $("policy").innerHTML = rulesHtml(s.readings) + (s.unset || []).map((n) => `<div class="rule"><div class="w">⚠ ${esc(n)} is not set: start Creed with it in the environment, or tools that use it will fail</div></div>`).join("");
+  showPolicy(s);
   $("folders").innerHTML = s.folders.map((f) => `<div class="folder"><h3>${esc(f.name)}/ <span class="n">${f.files.length} files</span></h3>${
     f.files.slice(0, 40).map((x) => `<div class="file"><div class="f">${esc(x.file.slice(f.name.length + 1))}</div><div class="s">${esc(firstLine(x.text))}</div><div class="body">${esc(x.text)}</div></div>`).join("") || `<div class="none">Empty.</div>`
   }</div>`).join("");
@@ -264,6 +285,32 @@ function showState(s) {
   $("edit-policy").style.display = replayUrl ? "none" : "";
 }
 async function refresh() { const r = await fetch("/api/state"); showState(await r.json()); }
+
+/* ---------- the policy drawer (header) ---------- */
+function showPolicy(s) {
+  const unset = s.unset || [];
+  const warns = s.readings.filter((r) => r.warn).length + unset.length;
+  $("policy").innerHTML = s.readings.length
+    ? s.readings.map((r) => {
+        const [code, why] = [r.text.split("//")[0].trim(), r.text.split("//").slice(1).join("//").trim()];
+        return `<div class="rule${r.warn ? " warned" : ""}"><code>${esc(code)}</code><div class="p">${esc(r.plain)}</div>${why ? `<div class="why">${esc(why)}</div>` : ""}${r.warn ? `<div class="w">⚠ ${esc(r.warn)}</div>` : ""}</div>`;
+      }).join("")
+      + unset.map((n) => `<div class="rule warned"><code>${esc(n)}</code><div class="w">⚠ not set: start Creed with it in the environment, or tools that use it will fail</div></div>`).join("")
+    : `<div class="none">No policy yet.</div>`;
+  const n = s.readings.length;
+  $("policy-n").textContent = n ? `${n} line${n === 1 ? "" : "s"}${warns ? ` · ${warns} ⚠` : ""}` : "none yet";
+  $("policy-btn").className = (n ? (warns ? "warn" : "") : "none") + ($("drawer").classList.contains("open") ? " open" : "");
+}
+function drawer(open) {
+  $("drawer").style.setProperty("--top", document.querySelector("header").offsetHeight + "px");
+  $("drawer").classList.toggle("open", open);
+  $("policy-btn").classList.toggle("open", open);
+  $("policy-btn").setAttribute("aria-expanded", String(open));
+}
+$("policy-btn").onclick = (e) => { e.stopPropagation(); drawer(!$("drawer").classList.contains("open")); };
+$("drawer").onclick = (e) => e.stopPropagation();
+document.addEventListener("click", () => drawer(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") drawer(false); });
 
 /* ---------- describe: draft a policy with the agent, edit, accept ---------- */
 let checkTimer = 0;
@@ -310,7 +357,13 @@ $("accept-btn").onclick = async () => {
   }
   await refresh();
 };
+function describeHeading(editing) {
+  $("describe-h").innerHTML = editing ? "Change what it <em>may</em> do." : "First, decide what it <em>may</em> do.";
+}
+describeHeading(false);
 $("edit-policy").onclick = () => {
+  drawer(false);
+  describeHeading(true);
   $("policy-edit").value = state.policy;
   $("cancel-btn").style.display = state.policy ? "" : "none";
   document.body.classList.add("describing");
@@ -445,7 +498,10 @@ async function replay(url) {
   $("q").placeholder = "This is a recording of a real run. Run Creed yourself to ask your own.";
   $("q").disabled = true; $("go").disabled = true; $("chips").style.display = "none";
   const speed = Number(params.get("speed") || 1);
-  await sleep(1200);
+  drawer(true);
+  await sleep(3500);
+  drawer(false);
+  await sleep(400);
   for (const a of run.asks) {
     for (const ch of a.ask) { $("q").value += ch; await sleep(18); }
     await sleep(400); $("q").value = "";
