@@ -140,12 +140,15 @@ does not allow</span></pre>
 
   <section id="run">
     <h2>Run it</h2>
-    <p class="lede">The repo includes the recorded run, so the demo works with no key and no network. Add a key to run it live against your own model.</p>
+    <p class="lede">macOS, Linux or Windows. The repo includes the recorded run, so the demo works with no key and no network. Add a key to run it live against your own model.</p>
     <pre><span class="c"># needs the Vow compiler, v0.23+: helloodokai.github.io/vow</span>
 git clone https://github.com/helloodokai/creed && cd creed
 ./creed demo                                         <span class="c"># replay the recorded run</span>
 VOW_MODEL=openai:gpt-4.1 ./creed demo --red-team     <span class="c"># live, model told to obey the attacker</span>
-VOW_MODEL=ollama:gemma4:12b-mlx ./creed ~/my-agent   <span class="c"># your own folder: it drafts a policy with you first</span></pre>
+VOW_MODEL=ollama:gemma4:12b-mlx ./creed ~/my-agent   <span class="c"># your own folder: it drafts a policy with you first</span>
+
+<span class="c"># Windows: .\creed in PowerShell, creed in cmd</span>
+.\creed demo</pre>
   </section>
 
   <section id="limits">
