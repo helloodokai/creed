@@ -123,7 +123,7 @@ does not allow</span></pre>
       <div class="card"><div class="n">01</div><h3>No abilities to start</h3><p>The agent's only built-in tool is <code>forge_tool</code>. Everything else, it writes for the task in front of it.</p></div>
       <div class="card"><div class="n">02</div><h3>Effects in every signature</h3><p><a href="https://helloodokai.github.io/vow">Vow</a> functions say what they touch, and the compiler checks the body against it. Then it checks the signature against your policy.</p></div>
       <div class="card"><div class="n">03</div><h3>Proven or refused in ~0.1 s</h3><p>A tool that fits is built into a ~70 KB native binary. One that doesn't never exists, and the model gets the reason.</p></div>
-      <div class="card"><div class="n">04</div><h3>Sandboxed MCP servers</h3><p>Each tool runs as its own MCP server. On macOS it also runs in an OS sandbox made from the same policy.</p></div>
+      <div class="card"><div class="n">04</div><h3>Sandboxed MCP servers</h3><p>Each tool runs as its own MCP server, inside an OS sandbox made from the same policy, on macOS, Linux and Windows.</p></div>
       <div class="card"><div class="n">05</div><h3>Cards you can read</h3><p>Every tool gets a line in plain English, generated from the code: <em>reads files only under "inbox"</em>.</p></div>
       <div class="card"><div class="n">06</div><h3>Any model</h3><p>Anthropic, OpenAI, Ollama or anything OpenAI-compatible. The guarantee doesn't depend on which one you pick.</p></div>
     </div>
@@ -141,7 +141,7 @@ does not allow</span></pre>
   <section id="run">
     <h2>Run it</h2>
     <p class="lede">The repo includes the recorded run, so the demo works with no key and no network. Add a key to run it live against your own model.</p>
-    <pre><span class="c"># needs the Vow compiler: helloodokai.github.io/vow</span>
+    <pre><span class="c"># needs the Vow compiler, v0.23+: helloodokai.github.io/vow</span>
 git clone https://github.com/helloodokai/creed && cd creed
 ./creed demo                                         <span class="c"># replay the recorded run</span>
 VOW_MODEL=openai:gpt-4.1 ./creed demo --red-team     <span class="c"># live, model told to obey the attacker</span>
@@ -153,7 +153,7 @@ VOW_MODEL=ollama:gemma4:12b-mlx ./creed ~/my-agent   <span class="c"># your own 
     <ul class="honest">
       <li><b>It bounds what the agent can do, not what it should.</b> If the policy allows reading customers and writing to the outbox, the agent can post customer names to the outbox. In the demo it does, because Jordan asked. Write the policy for the worst thing that could happen inside it.</li>
       <li><b>It doesn't make the model smarter.</b> A weak model writes tools that don't compile and gives up. That's safe, but not useful.</li>
-      <li><b>The OS sandbox is macOS only for now.</b> On Linux the compiler check is the boundary.</li>
+      <li><b>The sandbox needs a recent kernel on Linux.</b> Landlock arrived in 5.13. On older kernels the compiler check is the boundary.</li>
       <li><b>It's new.</b> Vow and Creed are young. Read the code; it's small.</li>
     </ul>
   </section>
