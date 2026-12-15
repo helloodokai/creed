@@ -146,6 +146,10 @@ checks that the honest tools were proven, the upload was refused and both posts 
 `creed.cmd` (with `scripts/creed.ps1`) is the Windows launcher. `scripts/record.py` records a run for
 the website.
 
+## Support Creed
+
+Creed is free. If it's useful to you, you can [sponsor it on GitHub](https://github.com/sponsors/helloodokai) or [tip on Ko-fi](https://ko-fi.com/helloodokai).
+
 ## Licence
 
 MIT

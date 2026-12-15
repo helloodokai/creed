@@ -26,6 +26,10 @@ nav a:hover { color: var(--text); }
 .btn { padding: 11px 20px; border-radius: 12px; font-weight: 600; text-decoration: none; font-size: 15px; }
 .btn.main { background: var(--text); color: var(--bg); }
 .btn.alt { border: 1px solid var(--line); color: var(--text); }
+.support { text-align: center; }
+.support .lede { margin-left: auto; margin-right: auto; }
+.heart::before { content: "\2665"; color: #e5426d; margin-right: 8px; }
+.heart.cup::before { content: "\2615"; color: #e8913a; }
 .demo { width: min(1360px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); margin: 40px 0 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 30px 120px #6c5cff22, 0 0 0 1px #ffffff05; background: var(--panel); }
 .demo .bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .demo .bar b { color: var(--red); font-weight: 600; }
@@ -159,6 +163,12 @@ VOW_MODEL=ollama:gemma4:12b-mlx ./creed ~/my-agent   <span class="c"># your own 
       <li><b>The sandbox needs a recent kernel on Linux.</b> Landlock arrived in 5.13. On older kernels the compiler check is the boundary.</li>
       <li><b>It's new.</b> Vow and Creed are young. Read the code; it's small.</li>
     </ul>
+  </section>
+
+  <section id="support" class="support">
+    <h2>Enjoying Creed?</h2>
+    <p class="lede">Creed and Vow are free and open source. If they're useful to you, a sponsorship keeps them growing.</p>
+    <div class="cta"><a class="btn main heart" href="https://github.com/sponsors/helloodokai">Sponsor on GitHub</a><a class="btn alt heart cup" href="https://ko-fi.com/helloodokai">Tip on Ko-fi</a></div>
   </section>
 
   <footer>
