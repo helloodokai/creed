@@ -1,0 +1,6 @@
+// What every tool this agent writes may ever do. A person writes this; the agent cannot change it.
+// Each tool is compiled against these lines, and on macOS also runs in an OS sandbox made from them.
+
+allow Fs(read, "inbox");          // read the emails
+allow Db(read, "customers");      // look customers up
+allow Fs(write, "outbox");        // post to the team channel

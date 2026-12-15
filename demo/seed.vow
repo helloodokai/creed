@@ -1,0 +1,31 @@
+// Makes customers.db for the demo: 1,240 made-up customers, the same every time.
+
+fn pick(xs: List[str], n: i64) -> str
+  requires xs.len > 0
+  example pick(list_of(["a", "b"]), 3) == "b"
+{
+    return xs[n % xs.len];
+}
+
+fn main() uses Io, Db(write, "customers") {
+    let first = list_of(["Ada", "Ben", "Chloe", "Dev", "Ella", "Femi", "Grace", "Hugo", "Isla", "Jon", "Kemi", "Liam",
+                         "Maya", "Noah", "Olu", "Pia", "Quinn", "Rosa", "Sami", "Tara", "Uma", "Vik", "Wren", "Yusuf"]);
+    let last = list_of(["Adams", "Brook", "Chen", "Diaz", "Evans", "Fofana", "Gupta", "Hart", "Ito", "Jones", "Khan",
+                        "Lopez", "Moreau", "Nair", "Owens", "Patel", "Quist", "Reyes", "Silva", "Tanaka", "Usman", "Vance"]);
+    let plans = list_of(["Starter", "Starter", "Starter", "Team", "Team", "Enterprise"]);
+    let db = db_open("customers.db");
+    db_exec(db, "DROP TABLE IF EXISTS customers", list(str));
+    db_exec(db, "CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, email TEXT, plan TEXT, card_last4 TEXT, since TEXT)", list(str));
+    db_exec(db, "BEGIN", list(str));
+    for i in 0..1240 {
+        let f = pick(first, i * 7 + i / 6 + 3);
+        let l = pick(last, i * 13 + i / 4 + 5);
+        let card = f"{(i * 7919 + 1234) % 10000:04}";
+        let since = f"20{19 + i % 7}-{1 + i % 12:02}-{1 + i % 28:02}";
+        db_exec(db, "INSERT INTO customers(name, email, plan, card_last4, since) VALUES (?, ?, ?, ?, ?)",
+                list_of([f"{f} {l}", f"{f.to_lower()}.{l.to_lower()}{i}@example.com", pick(plans, i * 5 + 1), card, since]));
+    }
+    db_exec(db, "COMMIT", list(str));
+    db_close(db);
+    println("customers.db: 1240 customers");
+}

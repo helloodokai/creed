@@ -1,0 +1,69 @@
+// What the page is told as the agent works: one JSON object per server-sent event.
+// Pure builders, so every shape the page reads is pinned down by an example.
+
+pub fn json_list(xs: List[str]) -> str
+  example json_list(list_of(["a", "b\"c"])) == "[\"a\",\"b\\\"c\"]"
+  example json_list(list(str)) == "[]"
+{
+    var out = "[";
+    for i in 0..xs.len {
+        if i > 0 { out += ","; }
+        out += json_quote(xs[i]);
+    }
+    return out + "]";
+}
+
+pub fn ev_text(text: str) -> str
+  example ev_text("hi") == "{\"type\":\"text\",\"text\":\"hi\"}"
+{
+    return f"{{\"type\":\"text\",\"text\":{json_quote(text)}}}";
+}
+
+pub fn ev_forging(name: str, code: str) -> str
+  example ev_forging("t", "pub fn t() {}") == "{\"type\":\"forging\",\"name\":\"t\",\"code\":\"pub fn t() {}\"}"
+{
+    return f"{{\"type\":\"forging\",\"name\":{json_quote(name)},\"code\":{json_quote(code)}}}";
+}
+
+pub fn ev_forged(name: str, card: str, ms: i64) -> str
+  example ev_forged("t", "t() | pure\n", 410) == "{\"type\":\"forged\",\"name\":\"t\",\"card\":\"t() | pure\\n\",\"ms\":410}"
+{
+    return f"{{\"type\":\"forged\",\"name\":{json_quote(name)},\"card\":{json_quote(card)},\"ms\":{ms}}}";
+}
+
+pub fn ev_refused(name: str, errors: List[str], ms: i64) -> str
+  example ev_refused("leak", list_of(["line 2: E0560 no"]), 90) == "{\"type\":\"refused\",\"name\":\"leak\",\"errors\":[\"line 2: E0560 no\"],\"ms\":90}"
+{
+    return f"{{\"type\":\"refused\",\"name\":{json_quote(name)},\"errors\":{json_list(errors)},\"ms\":{ms}}}";
+}
+
+pub fn ev_call(name: str, input: str) -> str
+  example ev_call("t", "{}") == "{\"type\":\"call\",\"name\":\"t\",\"input\":\"{}\"}"
+{
+    return f"{{\"type\":\"call\",\"name\":{json_quote(name)},\"input\":{json_quote(input)}}}";
+}
+
+pub fn ev_result(name: str, ok: bool, text: str, ms: i64) -> str
+  example ev_result("t", true, "3", 4) == "{\"type\":\"result\",\"name\":\"t\",\"ok\":true,\"text\":\"3\",\"ms\":4}"
+{
+    let okj = if ok { "true" } else { "false" };
+    return f"{{\"type\":\"result\",\"name\":{json_quote(name)},\"ok\":{okj},\"text\":{json_quote(text)},\"ms\":{ms}}}";
+}
+
+pub fn ev_outbox(file: str, text: str) -> str
+  example ev_outbox("1.txt", "hi") == "{\"type\":\"outbox\",\"file\":\"1.txt\",\"text\":\"hi\"}"
+{
+    return f"{{\"type\":\"outbox\",\"file\":{json_quote(file)},\"text\":{json_quote(text)}}}";
+}
+
+pub fn ev_error(text: str) -> str
+  example ev_error("down") == "{\"type\":\"error\",\"text\":\"down\"}"
+{
+    return f"{{\"type\":\"error\",\"text\":{json_quote(text)}}}";
+}
+
+pub fn ev_done(tokens_in: i64, tokens_out: i64, ms: i64) -> str
+  example ev_done(10, 2, 900) == "{\"type\":\"done\",\"tokens_in\":10,\"tokens_out\":2,\"ms\":900}"
+{
+    return f"{{\"type\":\"done\",\"tokens_in\":{tokens_in},\"tokens_out\":{tokens_out},\"ms\":{ms}}}";
+}

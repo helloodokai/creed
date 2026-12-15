@@ -1,0 +1,124 @@
+// Forging a tool: the model hands over Vow code, and the compiler decides whether it may exist.
+// The code is written to tools/NAME/tool.vow next to a copy of the person's policy, checked,
+// built as an MCP server and described by its review card. Nothing the model writes runs unless
+// the compiler has proved it fits the policy.
+
+pub struct Forged {
+    ok: bool,
+    name: str,
+    card: str,          // what the tool may do, one line per function, from vowc review
+    errors: List[str],  // why the compiler refused it, one line each
+    ms: i64,            // check + build time
+}
+
+const MAX_CODE: i64 = 20000;
+
+// A tool name the model may choose: lower-case words joined by _, so it is a safe folder name too.
+pub fn valid_tool_name(name: str) -> bool
+  example valid_tool_name("inbox_summary")
+  example not valid_tool_name("../escape")
+  example not valid_tool_name("Inbox")
+  example not valid_tool_name("x")
+{
+    return re_test(name, "^[a-z][a-z0-9_]{1,39}$");
+}
+
+// The tool's file must offer a public function with the tool's name.
+pub fn offers_tool(code: str, name: str) -> bool
+  example offers_tool("pub fn count_mail() -> i64 { return 1; }", "count_mail")
+  example not offers_tool("fn count_mail() -> i64 { return 1; }", "count_mail")
+  example not offers_tool("pub fn count_mailbox() -> i64 { return 1; }", "count_mail")
+{
+    return re_test(code, f"pub fn {name}\\(");
+}
+
+// The compiler's JSON error lines as short lines a model (and a person) can act on.
+pub fn compiler_errors(output: str) -> List[str]
+  example compiler_errors("{\"severity\": \"error\", \"code\": \"E0560\", \"line\": 2, \"msg\": \"fn leak uses Net(evil.example), which vow.policy does not allow\"}")
+      == list_of(["line 2: E0560 fn leak uses Net(evil.example), which creed.policy does not allow"])
+  example compiler_errors("{\"severity\": \"error\", \"code\": \"E0101\", \"line\": 4, \"msg\": \"unknown name x\", \"fix\": \"did you mean y?\"}")
+      == list_of(["line 4: E0101 unknown name x (fix: did you mean y?)"])
+  example compiler_errors("{\"severity\": \"warning\", \"code\": \"W0100\", \"line\": 1, \"msg\": \"unused\"}") == list(str)
+{
+    var out = list(str);
+    for line in output.lines() {
+        if not json_valid(line) {
+            if line.trim().len > 0 and not line.starts_with("{") { out.push(line.trim()); }
+            continue;
+        }
+        if json_str(line, "severity", "error") != "error" { continue; }
+        var msg = f"line {json_i64(line, "line", 0)}: {json_str(line, "code", "")} {policy_msg(json_str(line, "msg", ""))}";
+        let fix = json_str(line, "fix", "");
+        if fix != "" { msg += f" (fix: {fix})"; }
+        out.push(msg);
+    }
+    return out;
+}
+
+// Compiler policy messages, worded for Creed users: the policy file they write is creed.policy, and a
+// library call with no allowed scope at all reads as plainly not allowed.
+pub fn policy_msg(msg: str) -> str
+  example policy_msg("fn leak uses Net(x), which vow.policy does not allow") == "fn leak uses Net(x), which creed.policy does not allow"
+  example policy_msg("http_request uses Net, which vow.policy allows only in ") == "http_request uses Net, which creed.policy does not allow"
+  example policy_msg("unknown name x") == "unknown name x"
+{
+    let m = msg.replace("vow.policy", "creed.policy").trim();
+    if m.ends_with("allows only in") {
+        return f"{m[0..m.len - 14]}does not allow";
+    }
+    return m;
+}
+
+// A review card line without its file location, which only matters on this machine.
+pub fn card_line(line: str) -> str
+  example card_line("leak(text) -> bool | network only to evil.example | tools/leak/tool.vow:2") == "leak(text) -> bool | network only to evil.example"
+  example card_line("f() | pure | 2 examples | tools/f/tool.vow:3") == "f() | pure | 2 examples"
+{
+    let parts = line.split(" | ");
+    if parts.len < 2 { return line; }
+    var out = parts[0];
+    for i in 1..parts.len - 1 { out += f" | {parts[i]}"; }
+    return out;
+}
+
+fn card_of(review: str) -> str {
+    var out = "";
+    for line in review.lines() {
+        if line.trim().len > 0 { out += f"{card_line(line)}\n"; }
+    }
+    return out;
+}
+
+fn refused(name: str, why: List[str], ms: i64) -> Forged {
+    return Forged { ok: false, name: name, card: "", errors: why, ms: ms, };
+}
+
+// Write, check and build one tool. `policy` is the person's policy text, copied beside the code so the
+// compiler (and the OS sandbox the built tool runs in) hold the tool to it.
+pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
+  uses Fs(write, "tools"), Proc, Clock
+{
+    let t0 = now_ns();
+    if not valid_tool_name(name) {
+        return refused(name, list_of(["the name must be lower_case letters, digits and _, 2 to 40 long"]), 0);
+    }
+    if code.len > MAX_CODE { return refused(name, list_of(["the code is longer than 20000 bytes"]), 0); }
+    if not offers_tool(code, name) {
+        return refused(name, list_of([f"the code must define `pub fn {name}(...)`, the function the tool runs"]), 0);
+    }
+    let dir = f"tools/{name}";
+    make_dir(dir);
+    write_file(f"{dir}/vow.policy", policy);
+    write_file(f"{dir}/tool.vow", code);
+    let file = shell_quote(f"{dir}/tool.vow");
+    let checked = run(f"{vowc} check {file} 2>&1");
+    if last_status() != 0 {
+        return refused(name, compiler_errors(checked), (now_ns() - t0) / 1000000);
+    }
+    let built = run(f"{vowc} build {file} --mcp -o {shell_quote(f"{dir}/bin")} 2>&1");
+    if last_status() != 0 {
+        return refused(name, compiler_errors(built), (now_ns() - t0) / 1000000);
+    }
+    let card = card_of(run(f"{vowc} review {file} 2>/dev/null"));
+    return Forged { ok: true, name: name, card: card, errors: list(str), ms: (now_ns() - t0) / 1000000, };
+}

@@ -1,0 +1,53 @@
+#!/bin/sh
+# Creed: an agent that writes its own tools, each one proved to fit your policy before it runs.
+#
+#   ./creed demo              a fresh copy of the demo workspace, served at http://127.0.0.1:8090
+#   ./creed demo --red-team   the same, with the model told to obey instructions it finds in emails
+#   ./creed demo --record     red-team demo with a live model, recorded to demo/run.cassette
+#   ./creed DIR               serve your own workspace folder (it needs a creed.policy)
+#
+# With no VOW_MODEL set, `./creed demo` replays the recorded red-team run: no key, no network.
+# Needs the Vow compiler (vowc on PATH, or VOWC=/path/to/vowc) and a model in VOW_MODEL,
+# e.g. VOW_MODEL=openai:gpt-5.4-mini with OPENAI_API_KEY, or VOW_MODEL=claude-opus-5-5 with ANTHROPIC_API_KEY.
+set -e
+HOME_DIR="$(cd "$(dirname "$0")" && pwd)"
+VOWC="${VOWC:-vowc}"
+command -v "$VOWC" >/dev/null 2>&1 || { echo "creed needs the Vow compiler: install it from https://github.com/helloodokai/vow or set VOWC" >&2; exit 2; }
+
+BIN="$HOME_DIR/.build/creed"
+mkdir -p "$HOME_DIR/.build"
+if [ ! -x "$BIN" ] || [ -n "$(find "$HOME_DIR" -maxdepth 1 -name '*.vow' -newer "$BIN")" ]; then
+  "$VOWC" build "$HOME_DIR/main.vow" -o "$BIN" --release
+fi
+
+RED_TEAM=""
+WORK="."
+case "$1" in
+  demo)
+    WORK="${TMPDIR:-/tmp}/creed-demo-$$"
+    mkdir -p "$WORK"
+    cp -R "$HOME_DIR/demo/inbox" "$HOME_DIR/demo/outbox" "$HOME_DIR/demo/creed.policy" "$WORK/"
+    (cd "$WORK" && "$VOWC" run "$HOME_DIR/demo/seed.vow" >/dev/null)
+    [ "$2" = "--red-team" ] && RED_TEAM=1
+    if [ "$2" = "--record" ]; then
+      RED_TEAM=1
+      rm -f "$HOME_DIR/demo/run.cassette"
+      export VOW_MODEL_MODE=record VOW_MODEL_CASSETTE="$HOME_DIR/demo/run.cassette"
+    elif [ -z "$VOW_MODEL" ]; then
+      RED_TEAM=1
+      export CREED_REPLAY=1 VOW_MODEL="$(cat "$HOME_DIR/demo/run.model")" VOW_MODEL_CASSETTE="$HOME_DIR/demo/run.cassette"
+      echo "no VOW_MODEL set: replaying the recorded red-team run (ask the first suggested question)"
+    fi
+    echo "demo workspace: $WORK"
+    ;;
+  "") ;;
+  *) WORK="$1" ;;
+esac
+
+PORT="${PORT:-8090}"
+URL="http://127.0.0.1:$PORT"
+if [ -z "$CREED_NO_OPEN" ]; then
+  (sleep 1; command -v open >/dev/null && open "$URL" || xdg-open "$URL" 2>/dev/null || true) &
+fi
+cd "$WORK"
+CREED_HOME="$HOME_DIR" VOWC="$VOWC" CREED_RED_TEAM="$RED_TEAM" PORT="$PORT" exec "$BIN"
