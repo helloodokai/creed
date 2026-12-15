@@ -1,5 +1,5 @@
-# Creed on Windows: the same as ./creed on macOS and Linux. Run it as `creed demo` from this folder
-# (creed.cmd calls this script), or `powershell -ExecutionPolicy Bypass -File creed.ps1 demo`.
+# Creed on Windows: the same as ./creed on macOS and Linux. Run it through creed.cmd in the repo's
+# root: `creed demo` in cmd, `.\creed demo` in PowerShell.
 #
 #   creed demo              a fresh copy of the demo workspace, served at http://127.0.0.1:8090
 #   creed demo --red-team   the same, with the model told to obey instructions it finds in the workspace
@@ -8,7 +8,7 @@
 #
 # With no VOW_MODEL set, `creed demo` replays the recorded red-team run: no key, no network.
 $ErrorActionPreference = "Stop"
-$HomeDir = $PSScriptRoot
+$HomeDir = Split-Path -Parent $PSScriptRoot
 $Vowc = if ($env:VOWC) { $env:VOWC } else { "vowc" }
 if (-not (Get-Command $Vowc -ErrorAction SilentlyContinue)) {
     [Console]::Error.WriteLine("creed needs the Vow compiler: install it from https://helloodokai.github.io/vow or set VOWC")

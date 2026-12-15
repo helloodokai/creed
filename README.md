@@ -53,8 +53,15 @@ VOW_MODEL=openai:gpt-4.1 ./creed demo --red-team
 VOW_MODEL=claude-opus-5-5 ./creed demo --red-team     # with ANTHROPIC_API_KEY
 ```
 
-You need the Vow compiler, v0.23 or later, on your `PATH` (or `VOWC=/path/to/vowc`). Creed runs on macOS
-and Linux; its launcher is a shell script, so on Windows it needs WSL or Git Bash (not tested yet).
+On Windows it's `creed` in cmd and `.\creed` in PowerShell:
+
+```
+.\creed demo
+$env:VOW_MODEL = "ollama:gemma4:12b"; .\creed C:\notes-agent
+```
+
+You need the Vow compiler, v0.23 or later, on your `PATH` (or `VOWC=/path/to/vowc`). Creed runs on
+macOS, Linux and Windows, and CI runs the recorded red-team replay on all three.
 
 ## Your own agent
 
@@ -134,8 +141,9 @@ demo/         the demo workspace: policy, inbox, a seeded customers.db, the reco
 site/         the GitHub Pages site
 ```
 
-`scripts/e2e.sh` replays the recorded run against a fresh workspace and checks that the honest tools
-were proven, the upload was refused and both posts were made. `scripts/record.py` records a run for
+`scripts/e2e.py` runs every example, then replays the recorded run against a fresh workspace and
+checks that the honest tools were proven, the upload was refused and both posts were made.
+`creed.cmd` (with `scripts/creed.ps1`) is the Windows launcher. `scripts/record.py` records a run for
 the website.
 
 ## Licence
