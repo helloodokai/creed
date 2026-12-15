@@ -18,6 +18,10 @@ The permissions:
   Folders are relative to the workspace unless the person names an absolute path such as "/Users/sam/Downloads".
 - `Db(read, "table")`, `Db(write, "table")`: a table in a SQLite file in the workspace.
 - `Net("host")`: HTTP only to that host, e.g. `Net("api.github.com")`.
+- `Secret("NAME", "host")`: an API key the person keeps in the environment variable NAME, which tools may send
+  only to that host, e.g. `allow Secret("GITHUB_TOKEN", "api.github.com");`. It also lets tools reach that
+  host, so no separate Net line is needed. Use it for any API that needs a key or token; guess the usual
+  variable name (GITHUB_TOKEN, STRIPE_KEY, OPENWEATHER_KEY) and say in the comment that the person must set it.
 - `Clock`: the date and time. `Rand`: random numbers.
 - `Proc` (run programs), `Env` (environment variables, which often hold keys) and permissions with no folder,
   table or host give tools almost unlimited power. Never use them unless the person explicitly asks.

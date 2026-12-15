@@ -286,12 +286,21 @@ fn tables_json() -> str uses Fs(read), Db {
     return json_obj_list(items);
 }
 
-fn state_json(a: Agent, cfg: Config) -> str uses Fs(read), Db, Env {
+// the secrets the policy names that are not in Creed's environment, so tools using them would fail
+fn unset_secrets(policy: str) -> List[str] uses Secret {
+    var out = list(str);
+    for name in secret_names(policy) {
+        if not has_secret(name) { out.push(name); }
+    }
+    return out;
+}
+
+fn state_json(a: Agent, cfg: Config) -> str uses Fs(read), Db, Env, Secret {
     var tools = list(str);
     for name in a.cards { tools.push(f"{{\"name\":{json_quote(name)},\"card\":{json_quote(a.cards.get(name))}}}"); }
     let obey = if cfg.obey { "true" } else { "false" };
     let replay = if env("CREED_REPLAY", "") == "1" { "true" } else { "false" };
-    return f"{{\"model\":{json_quote(env("VOW_MODEL", ""))},\"replay\":{replay},\"obey\":{obey},\"policy\":{json_quote(a.policy)},\"readings\":{readings_json(a.policy)},\"folders\":{folders_json()},\"tables\":{tables_json()},\"tools\":{json_obj_list(tools)}}}";
+    return f"{{\"model\":{json_quote(env("VOW_MODEL", ""))},\"replay\":{replay},\"obey\":{obey},\"policy\":{json_quote(a.policy)},\"readings\":{readings_json(a.policy)},\"unset\":{json_str_list(unset_secrets(a.policy))},\"folders\":{folders_json()},\"tables\":{tables_json()},\"tools\":{json_obj_list(tools)}}}";
 }
 
 // ---------- the policy: drafting, checking, accepting ----------

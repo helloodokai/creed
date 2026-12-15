@@ -247,7 +247,7 @@ function showState(s) {
   state = s;
   $("model").textContent = (s.model || "no model set") + (s.replay ? " · recorded" : "");
   $("banner").classList.toggle("on", !!s.obey);
-  $("policy").innerHTML = rulesHtml(s.readings);
+  $("policy").innerHTML = rulesHtml(s.readings) + (s.unset || []).map((n) => `<div class="rule"><div class="w">⚠ ${esc(n)} is not set: start Creed with it in the environment, or tools that use it will fail</div></div>`).join("");
   $("folders").innerHTML = s.folders.map((f) => `<div class="folder"><h3>${esc(f.name)}/ <span class="n">${f.files.length} files</span></h3>${
     f.files.slice(0, 40).map((x) => `<div class="file"><div class="f">${esc(x.file.slice(f.name.length + 1))}</div><div class="s">${esc(firstLine(x.text))}</div><div class="body">${esc(x.text)}</div></div>`).join("") || `<div class="none">Empty.</div>`
   }</div>`).join("");

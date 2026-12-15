@@ -3,6 +3,8 @@
 // built as an MCP server and described by its review card. Nothing the model writes runs unless
 // the compiler has proved it fits the policy.
 
+import "policy";
+
 pub struct Forged {
     ok: bool,
     name: str,
@@ -110,7 +112,7 @@ pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
     make_dir(dir);
     // a tool that no longer compiles must not keep running from an older build
     if file_exists(f"{dir}/bin") { remove_file(f"{dir}/bin"); }
-    write_file(f"{dir}/vow.policy", policy);
+    write_file(f"{dir}/vow.policy", compiler_policy(policy));
     write_file(f"{dir}/tool.vow", code);
     let file = shell_quote(f"{dir}/tool.vow");
     let checked = run(f"{vowc} check {file} 2>&1");
@@ -121,16 +123,25 @@ pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
     if last_status() != 0 {
         return refused(name, compiler_errors(built), (now_ns() - t0) / 1000000);
     }
-    let card = card_of(run(f"{vowc} review {file} 2>/dev/null"));
+    let review = run(f"{vowc} review {file} 2>/dev/null");
+    let keys = secret_refusals(policy, review);
+    if keys.len > 0 {
+        remove_file(f"{dir}/bin");
+        return refused(name, keys, (now_ns() - t0) / 1000000);
+    }
+    let card = card_of(review);
     return Forged { ok: true, name: name, card: card, errors: list(str), ms: (now_ns() - t0) / 1000000, };
 }
 
 // The compiler's objections to a policy itself (unknown effects, malformed lines), as "line N: ..." text.
 pub fn check_policy(vowc: str, policy: str) -> List[str] uses Fs(write, ".creed"), Proc {
+    var errors = policy_errors(policy);
     make_dir(".creed/check");
-    write_file(".creed/check/vow.policy", policy);
+    write_file(".creed/check/vow.policy", compiler_policy(policy));
     write_file(".creed/check/tool.vow", "pub fn probe() -> i64 { return 0; }\n");
     let out = run(f"{vowc} check .creed/check/tool.vow 2>&1");
-    if last_status() == 0 { return list(str); }
-    return compiler_errors(out);
+    if last_status() != 0 {
+        for e in compiler_errors(out) { errors.push(e); }
+    }
+    return errors;
 }

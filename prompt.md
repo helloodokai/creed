@@ -18,7 +18,7 @@ Every function lists what it touches after `uses`; the compiler refuses anything
 listed that the policy does not allow.
 
 Effects you may name: `Fs(read, "folder")`, `Fs(write, "folder")`, `Db(read, "table")`, `Db(write, "table")`,
-`Net("host")`, `Proc`, `Io`. Text, lists, maps and JSON need no effect.
+`Net("host")`, `Secret`, `Proc`, `Io`. Text, lists, maps and JSON need no effect.
 
 ```vow
 // Lists the emails in the inbox: file name, then its first three lines.
@@ -73,5 +73,6 @@ Rules that trip people up:
 - Files: `read_file(p)`, `try_read_file(p, "")`, `list_dir(dir)`, `file_exists(p)`, `write_file(p, text)`, `append_file(p, text)`, `remove_file(p)`.
 - Database: `db_open("customers.db")`, `db_query(db, sql, list_of([a, b]))` returns a JSON array of rows (bind values with `?`); read it with `json_len(rows, "")`, `json_str(rows, "0.name", "")`, `json_i64(rows, "0.n", 0)`.
 - HTTP: `http_request("POST", url, list_of(["Content-Type: application/json"]), body)` returns `.ok`, `.status`, `.body`; it needs `Net("host")`.
+- API keys: when the policy has `allow Secret("GITHUB_TOKEN", "api.github.com");`, a tool that `uses Secret, Net("api.github.com")` gets the key with `let key = secret("GITHUB_TOKEN", "api.github.com");` (both written out as literals) and sends it in a header: `list_of([f"Authorization: Bearer {key}", "User-Agent: creed"])`. `key` is a stand-in; the real value only goes into a request to that host, so never print it or return it. Use only the secrets the policy names.
 - JSON text: `json_quote(s)` makes a JSON string; build objects with f-strings (`{{` is a literal brace).
 - Paths are relative to the workspace folder. The examples above come from another workspace: use the folders, databases and tables listed below.

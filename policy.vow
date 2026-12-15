@@ -73,6 +73,8 @@ pub fn plain(line: str) -> str
   example plain("allow Net(\"api.github.com\");") == "use the network, only to \"api.github.com\""
   example plain("allow Proc;") == "run any program on this computer"
   example plain("allow Clock;") == "read the date and time"
+  example plain("allow Secret(\"GITHUB_TOKEN\", \"api.github.com\");") == "send the secret GITHUB_TOKEN, only to \"api.github.com\""
+  example plain("allow Secret;") == "read any secret in your environment"
   example plain("// note") == ""
 {
     let a = parse_allow(line);
@@ -103,6 +105,10 @@ pub fn plain(line: str) -> str
         if where.len == 0 { return "use the network, to any host"; }
         return f"use the network, only to {quoted_list(where, "or")}";
     }
+    if a.name == "Secret" {
+        if a.args.len == 2 { return f"send the secret {a.args[0]}, only to \"{a.args[1]}\""; }
+        return "read any secret in your environment";
+    }
     if a.name == "Proc" { return "run any program on this computer"; }
     if a.name == "Clock" { return "read the date and time"; }
     if a.name == "Rand" { return "make random numbers"; }
@@ -122,11 +128,14 @@ pub fn warning(line: str) -> str
   example warning("allow Proc;") == "a tool that can run programs can do almost anything you can"
   example warning("allow Env;") == "environment variables often hold API keys"
   example warning("allow Fs(write, \"/\");") == "this covers the whole disk"
+  example warning("allow Secret;") == "no secret named: tools could send any key you have to any host they reach"
+  example warning("allow Secret(\"GITHUB_TOKEN\", \"api.github.com\");") == ""
 {
     let a = parse_allow(line);
     let where = scopes(a.args);
     if a.name == "Proc" or a.name == "Ffi" { return "a tool that can run programs can do almost anything you can"; }
     if a.name == "Env" { return "environment variables often hold API keys"; }
+    if a.name == "Secret" and a.args.len == 0 { return "no secret named: tools could send any key you have to any host they reach"; }
     if a.name == "Fs" and where.len == 0 and has_arg(a.args, "read") and not has_arg(a.args, "write") {
         return "no folder named: tools could read any file you can, including keys and passwords";
     }
@@ -178,6 +187,109 @@ pub fn writable_folders(policy: str) -> List[str]
         for s in scopes(a.args) {
             if not s.starts_with("/") and not s.starts_with("..") { out.push(s.replace("./", "")); }
         }
+    }
+    return out;
+}
+
+// ---------- secrets ----------
+// creed.policy names each secret and the one host it may go to: allow Secret("GITHUB_TOKEN", "api.github.com");
+// The compiler only knows Secret as a whole, so tools are compiled against `allow Secret;` plus the host,
+// and each built tool's review card (which names every secret it reads, and where it goes) is held to the pairs.
+
+fn is_named_secret(a: Allow) -> bool { return a.name == "Secret" and a.args.len == 2; }
+
+// Lines Creed refuses before the compiler sees them.
+pub fn policy_errors(policy: str) -> List[str]
+  example policy_errors("allow Secret(\"GITHUB_TOKEN\", \"api.github.com\");\nallow Secret(\"X\");") == list_of(["line 2: a secret line looks like allow Secret(\"GITHUB_TOKEN\", \"api.github.com\"); naming the key and the one host it may go to"])
+  example policy_errors("allow Secret;") == list(str)
+{
+    var out = list(str);
+    let lines = policy.lines();
+    for i in 0..lines.len {
+        let a = parse_allow(lines[i]);
+        if a.name == "Secret" and a.args.len != 0 and a.args.len != 2 {
+            out.push(f"line {i + 1}: a secret line looks like allow Secret(\"GITHUB_TOKEN\", \"api.github.com\"); naming the key and the one host it may go to");
+        }
+    }
+    return out;
+}
+
+// The policy as the compiler reads it: each named secret becomes its host (same line, so line numbers hold),
+// with one `allow Secret;` at the end.
+pub fn compiler_policy(policy: str) -> str
+  example compiler_policy("allow Fs(read, \"a\");\nallow Secret(\"K\", \"x.com\");  // why\n") == "allow Fs(read, \"a\");\nallow Net(\"x.com\");\nallow Secret;\n"
+  example compiler_policy("allow Clock;") == "allow Clock;\n"
+{
+    var out = "";
+    var named = false;
+    for line in policy.lines() {
+        let a = parse_allow(line);
+        if is_named_secret(a) {
+            out += f"allow Net(\"{a.args[1]}\");\n";
+            named = true;
+        } else {
+            out += f"{line}\n";
+        }
+    }
+    if named { out += "allow Secret;\n"; }
+    return out;
+}
+
+// Why a built tool may not keep the secrets its review card says it reads; empty when they all fit.
+pub fn secret_refusals(policy: str, card: str) -> List[str]
+  example secret_refusals("allow Secret(\"GH\", \"api.github.com\");", "f() -> str | network only to api.github.com; secret GH only to api.github.com | tool.vow:2") == list(str)
+  example secret_refusals("allow Secret(\"GH\", \"api.github.com\");", "f() -> str | secret AWS only to api.github.com | tool.vow:2") == list_of(["line 2: E0560 fn f sends the secret AWS to api.github.com, which creed.policy does not allow"])
+  example secret_refusals("allow Secret(\"GH\", \"a.com\");", "f() -> str | secret GH kept in the program (hmac, secure_equal) | tool.vow:3") == list(str)
+  example secret_refusals("allow Clock;", "f() -> str | secret GH kept in the program (hmac, secure_equal) | tool.vow:3") == list_of(["line 3: E0560 fn f reads the secret GH, which creed.policy does not allow"])
+  example secret_refusals("allow Secret;", "f() -> str | secret AWS only to x.com | tool.vow:2") == list(str)
+{
+    var pairs = list(str);
+    var names = list(str);
+    for line in policy.lines() {
+        let a = parse_allow(line);
+        if a.name == "Secret" and a.args.len == 0 { return list(str); }
+        if is_named_secret(a) {
+            pairs.push(f"{a.args[0]} {a.args[1]}");
+            names.push(a.args[0]);
+        }
+    }
+    var out = list(str);
+    for row in card.lines() {
+        let cols = row.split(" | ");
+        if cols.len < 3 { continue; }
+        let fname = cols[0][0..cols[0].find("(")];
+        let at = cols[cols.len - 1];
+        let ln = at[at.find(":") + 1..at.len];
+        for part in cols[1].split("; ") {
+            if not part.starts_with("secret") and not part.starts_with("reads secrets") { continue; }
+            let to = part.find(" only to ");
+            if to > 7 {
+                let name = part[7..to];
+                let host = part[to + 9..part.len];
+                if not has_arg(pairs, f"{name} {host}") {
+                    out.push(f"line {ln}: E0560 fn {fname} sends the secret {name} to {host}, which creed.policy does not allow");
+                }
+            } else if part.ends_with(" kept in the program (hmac, secure_equal)") {
+                let name = part[7..part.find(" kept")];
+                if not has_arg(names, name) {
+                    out.push(f"line {ln}: E0560 fn {fname} reads the secret {name}, which creed.policy does not allow");
+                }
+            } else {
+                out.push(f"line {ln}: E0560 fn {fname} reads secrets creed.policy does not name");
+            }
+        }
+    }
+    return out;
+}
+
+// The environment variables a policy's secrets come from.
+pub fn secret_names(policy: str) -> List[str]
+  example secret_names("allow Secret(\"GH\", \"a.com\");\nallow Clock;\nallow Secret(\"K\", \"b.com\");") == list_of(["GH", "K"])
+{
+    var out = list(str);
+    for line in policy.lines() {
+        let a = parse_allow(line);
+        if is_named_secret(a) { out.push(a.args[0]); }
     }
     return out;
 }
