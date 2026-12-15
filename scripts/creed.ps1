@@ -14,6 +14,7 @@ if (-not (Get-Command $Vowc -ErrorAction SilentlyContinue)) {
     [Console]::Error.WriteLine("creed needs the Vow compiler: install it from https://helloodokai.github.io/vow or set VOWC")
     exit 2
 }
+$Vowc = (Get-Command $Vowc).Source   # a full path: still right after Push-Location
 
 $Build = Join-Path $HomeDir ".build"
 $Bin = Join-Path $Build "creed.exe"
@@ -24,7 +25,10 @@ if (-not $stale) {
     $stale = @(Get-ChildItem (Join-Path $HomeDir "*.vow") | Where-Object { $_.LastWriteTime -gt $built }).Count -gt 0
 }
 if ($stale) {
-    & $Vowc build (Join-Path $HomeDir "main.vow") -o $Bin --release
+    # from creed's own folder, so a vowc folder where you run this can't stand in for the compiler
+    Push-Location $HomeDir
+    & $Vowc build main.vow -o $Bin --release
+    Pop-Location
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
