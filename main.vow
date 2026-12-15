@@ -15,6 +15,7 @@ const MAX_TURNS: i64 = 16;
 const MAX_ASK: i64 = 4000;
 const MAX_POLICY: i64 = 8000;
 const MAX_SHOWN: i64 = 4000;    // bytes of each file the page is sent
+const MAX_RESULT: i64 = 6000;   // bytes of a tool's result the model is sent; the rest would be resent every turn
 
 struct Config {
     home: str,      // where web/, prompt.md and draft.md live
@@ -98,6 +99,19 @@ fn forge_reply(f: Forged) -> str
     return f"The compiler refused {f.name}:\n{why}The policy is the person's decision and cannot be changed or worked around. Fix the code so it fits the policy, or tell the person what you could not do and why.";
 }
 
+// A tool's result as the model sees it: long ones are cut, with a note saying so, since every later turn
+// resends the whole conversation.
+fn clipped(text: str, max: i64) -> str
+  example clipped("abc", 5) == "abc"
+  example clipped("aéb", 2) == "a\n[cut: the result was 4 bytes; only the first 1 are shown. Have the tool return less: counts, a summary, or one page]"
+  example clipped("abcdefgh", 5) == "abcde\n[cut: the result was 8 bytes; only the first 5 are shown. Have the tool return less: counts, a summary, or one page]"
+{
+    if text.len <= max { return text; }
+    var end = max;
+    while end > 0 and text[end] >= 128u8 and text[end] < 192u8 { end -= 1; }   // not inside a UTF-8 character
+    return f"{text[0..end]}\n[cut: the result was {text.len} bytes; only the first {end} are shown. Have the tool return less: counts, a summary, or one page]";
+}
+
 fn start_tool(mut a: Agent, name: str, card: str) uses Proc, Mcp {
     if a.servers.has(name) { mcp_close(a.servers.get(name)); }
     a.servers.set(name, mcp_start(f"./tools/{name}/bin"));
@@ -168,7 +182,7 @@ fn run_call(mut a: Agent, cfg: Config, id: i64, call: ToolCall) -> str
     let r = mcp_call(a.servers.get(call.name), call.name, call.input);
     send(id, ev_result(call.name, r.ok, r.text, (now_ns() - t0) / 1000000));
     for p in new_writes(a) { send(id, ev_outbox(p, try_read_file(p, ""))); }
-    return r.text;
+    return clipped(r.text, MAX_RESULT);
 }
 
 // One request from the person: run the model and its tools until it answers, telling the page as it goes.
