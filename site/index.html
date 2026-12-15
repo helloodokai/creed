@@ -138,6 +138,16 @@ does not allow</span></pre>
     </div>
   </section>
 
+  <section id="mcp">
+    <h2>Give Claude Code abilities it can't misuse.</h2>
+    <p class="lede"><code>creed mcp DIR</code> serves a workspace to Claude Code, or any MCP client. Your agent writes the tools it needs in Vow and the compiler holds each one to the folder's policy. Tools are saved, so the next session starts with them. Creed needs no model of its own.</p>
+    <pre><span class="c"># a read-only analyst for a repo no agent should change</span>
+mkdir -p ~/agents/code-analyst
+echo 'allow Fs(read, "/Users/you/code/the-repo");' > ~/agents/code-analyst/creed.policy
+claude mcp add code-analyst -- ~/creed/creed mcp ~/agents/code-analyst</pre>
+    <p class="lede">Ask about the repo and it forges search and read tools, proven read-only. Ask it to edit a file and there is nothing to forge: <code>E0560</code>. The same works for a database's tables, an API host with its key pinned to it, or one output folder.</p>
+  </section>
+
   <section id="run">
     <h2>Run it</h2>
     <p class="lede">macOS, Linux or Windows. The repo includes the recorded run, so the demo works with no key and no network. Add a key to run it live against your own model.</p>

@@ -1,0 +1,44 @@
+// The MCP side of `creed mcp`: JSON-RPC messages for a client such as Claude Code. Pure text in, text out;
+// main.vow reads the requests from stdin and writes these answers to stdout, one per line.
+
+pub fn rpc_result(id: str, result: str) -> str
+  example rpc_result("1", "{}") == "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
+{
+    return f"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{result}}}";
+}
+
+pub fn rpc_error(id: str, code: i64, message: str) -> str
+  example rpc_error("\"a\"", -32601, "no") == "{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"error\":{\"code\":-32601,\"message\":\"no\"}}"
+{
+    return f"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"error\":{{\"code\":{code},\"message\":{json_quote(message)}}}}}";
+}
+
+// Sent after a tool is proven, so the client asks for the list again.
+pub fn tools_changed() -> str {
+    return "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}";
+}
+
+pub fn initialize_result(protocol: str, instructions: str) -> str
+  example json_str(initialize_result("2025-06-18", "hi"), "capabilities.tools.listChanged", "") == "true"
+  example json_str(initialize_result("2025-06-18", "hi"), "instructions", "") == "hi"
+{
+    return f"{{\"protocolVersion\":{json_quote(protocol)},\"capabilities\":{{\"tools\":{{\"listChanged\":true}}}},\"serverInfo\":{{\"name\":\"creed\",\"version\":\"0.1.0\"}},\"instructions\":{json_quote(instructions)}}}";
+}
+
+// A tool as chat_turn takes it (input_schema) made into the form MCP lists (inputSchema).
+pub fn listed_tool(chat_tool: str) -> str
+  example listed_tool("{\"name\":\"a\",\"description\":\"d\",\"input_schema\":{\"type\":\"object\"}}") == "{\"name\":\"a\",\"description\":\"d\",\"inputSchema\":{\"type\":\"object\"}}"
+{
+    let name = json_quote(json_str(chat_tool, "name", ""));
+    let about = json_quote(json_str(chat_tool, "description", ""));
+    var schema = "{\"type\":\"object\"}";
+    if json_has(chat_tool, "input_schema") { schema = json_raw(chat_tool, "input_schema"); }
+    return f"{{\"name\":{name},\"description\":{about},\"inputSchema\":{schema}}}";
+}
+
+pub fn call_result(text: str, failed: bool) -> str
+  example call_result("ok", false) == "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\"isError\":false}"
+{
+    let bad = if failed { "true" } else { "false" };
+    return f"{{\"content\":[{{\"type\":\"text\",\"text\":{json_quote(text)}}}],\"isError\":{bad}}}";
+}

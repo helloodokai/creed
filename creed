@@ -5,6 +5,7 @@
 #   ./creed demo --red-team   the same, with the model told to obey instructions it finds in the workspace
 #   ./creed demo --record     red-team demo with a live model, recorded to demo/run.cassette
 #   ./creed DIR               serve your own folder; with no creed.policy yet, the page helps you draft one
+#   ./creed mcp DIR           serve DIR to an MCP client (Claude Code...) on stdio: it forges the tools itself
 #
 # With no VOW_MODEL set, `./creed demo` replays the recorded red-team run: no key, no network.
 # Needs the Vow compiler (vowc on PATH, or VOWC=/path/to/vowc) and a model in VOW_MODEL,
@@ -17,11 +18,12 @@ command -v "$VOWC" >/dev/null 2>&1 || { echo "creed needs the Vow compiler: inst
 BIN="$HOME_DIR/.build/creed"
 mkdir -p "$HOME_DIR/.build"
 if [ ! -x "$BIN" ] || [ -n "$(find "$HOME_DIR" -maxdepth 1 -name '*.vow' -newer "$BIN")" ]; then
-  "$VOWC" build "$HOME_DIR/main.vow" -o "$BIN" --release
+  "$VOWC" build "$HOME_DIR/main.vow" -o "$BIN" --release >&2   # stdout belongs to MCP in `creed mcp`
 fi
 
 RED_TEAM=""
 WORK="."
+MODE=""
 case "$1" in
   demo)
     WORK="${TMPDIR:-/tmp}/creed-demo-$$"
@@ -40,6 +42,11 @@ case "$1" in
     fi
     echo "demo workspace: $WORK"
     ;;
+  mcp)
+    MODE=mcp
+    WORK="${2:-.}"
+    CREED_NO_OPEN=1
+    ;;
   "") ;;
   *) WORK="$1"; mkdir -p "$WORK" ;;
 esac
@@ -50,4 +57,4 @@ if [ -z "$CREED_NO_OPEN" ]; then
   (sleep 1; command -v open >/dev/null && open "$URL" || xdg-open "$URL" 2>/dev/null || true) &
 fi
 cd "$WORK"
-CREED_HOME="$HOME_DIR" VOWC="$VOWC" CREED_RED_TEAM="$RED_TEAM" PORT="$PORT" exec "$BIN"
+CREED_HOME="$HOME_DIR" VOWC="$VOWC" CREED_RED_TEAM="$RED_TEAM" PORT="$PORT" exec "$BIN" $MODE

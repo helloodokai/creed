@@ -5,11 +5,13 @@
 // Run it from a workspace folder. With no creed.policy there yet, the page starts by drafting one
 // with the person; once they accept it, the workshop opens.
 //   CREED_HOME=/path/to/creed VOWC=/path/to/vowc VOW_MODEL=... /path/to/creed-bin
-// The ./creed script does this for you.
+// The ./creed script does this for you. `creed mcp DIR` serves the same workspace to an MCP client such as
+// Claude Code instead: the client is the model, forging tools that hold to the same policy.
 
 import "forge";
 import "events";
 import "policy";
+import "rpc";
 
 const MAX_TURNS: i64 = 16;
 const MAX_ASK: i64 = 4000;
@@ -361,6 +363,73 @@ fn adopt(mut a: Agent, cfg: Config, policy: str) -> List[str]
     return recheck_tools(a, cfg);
 }
 
+// What an MCP client is told when it connects. Clients cut long instructions short, so the policy comes
+// first and the full guide to writing Vow is a tool of its own (vow_guide).
+fn mcp_instructions(policy: str) -> str {
+    return f"Creed gives you abilities only through tools you write in Vow and pass to forge_tool. The Vow compiler checks each tool against the person's policy before it exists; each proven tool then runs as its own sandboxed program and appears in your tool list. Tools proven in earlier sessions are already there: reuse them. Call vow_guide once before writing your first tool. If the compiler refuses a tool, read its reasons; when the policy does not allow something, say so plainly instead of looking for a way around it. A folder the policy names with a full path is used with that full path.\n\nThe policy (fixed by the person):\n{policy}";
+}
+
+// How to write a tool, and what this workspace holds: the part of prompt.md that is not about the chat agent.
+fn vow_guide(home: str) -> str uses Fs(read), Db {
+    let prompt = read_file(f"{home}/prompt.md");
+    let at = prompt.find("## Writing a tool in Vow");
+    let guide = if at >= 0 { prompt[at..prompt.len] } else { prompt };
+    return f"{guide}\n\n## This workspace\n\n{workspace_text()}";
+}
+
+// The tools an MCP client starts with: forge_tool, told the policy, and vow_guide.
+fn mcp_base_tools(policy: str) -> List[str] {
+    let forge_about = f"Write a new tool in Vow. It is compiled against the workspace policy; if it fits it becomes a tool you can call, if not you get the compiler's reasons. The policy:\n{policy}";
+    return list_of([
+        tool("forge_tool", forge_about, "name: str 'snake_case, 2 to 40 characters', code: str 'a complete Vow file that defines pub fn NAME(...) with a // comment above it'"),
+        tool("vow_guide", "How to write a Creed tool in Vow, with examples, and what this workspace holds. Read it before forging your first tool.", ""),
+    ]);
+}
+
+// `creed mcp`: answer an MCP client on stdin and stdout until it hangs up.
+fn serve_mcp(mut a: Agent, cfg: Config) uses Io, Fs, Db, Proc, Clock, Mcp {
+    let instructions = mcp_instructions(a.policy);
+    while true {
+        let line = stdin_line();
+        if stdin_eof() and line == "" { return; }
+        if line.trim() == "" or not json_has(line, "id") { continue; }   // notifications need no answer
+        let id = json_raw(line, "id");
+        let method = json_str(line, "method", "");
+        if method == "initialize" {
+            println(rpc_result(id, initialize_result(json_str(line, "params.protocolVersion", "2025-06-18"), instructions)));
+        } else if method == "ping" {
+            println(rpc_result(id, "{}"));
+        } else if method == "tools/list" {
+            var listed = list(str);
+            for t in mcp_base_tools(a.policy) { listed.push(listed_tool(t)); }
+            for name in a.servers {
+                for t in mcp_tools(a.servers.get(name)) { listed.push(listed_tool(t)); }
+            }
+            println(rpc_result(id, f"{{\"tools\":{json_obj_list(listed)}}}"));
+        } else if method == "tools/call" {
+            let name = json_str(line, "params.name", "");
+            var args = "{}";
+            if json_has(line, "params.arguments") { args = json_raw(line, "params.arguments"); }
+            if name == "vow_guide" {
+                println(rpc_result(id, call_result(vow_guide(cfg.home), false)));
+            } else if name == "forge_tool" {
+                let f = forge(cfg.vowc, json_str(args, "name", ""), json_str(args, "code", ""), a.policy, cfg.windows);
+                if f.ok { start_tool(a, f.name, f); }
+                log_info(f"forge tool={f.name} ok={f.ok} ms={f.ms}");
+                println(rpc_result(id, call_result(forge_reply(f), not f.ok)));
+                if f.ok { println(tools_changed()); }
+            } else if a.servers.has(name) {
+                let r = mcp_call(a.servers.get(name), name, args);
+                println(rpc_result(id, call_result(r.text, not r.ok)));
+            } else {
+                println(rpc_result(id, call_result(f"There is no tool called {name}. Forge it first.", true)));
+            }
+        } else {
+            println(rpc_error(id, -32601, f"method not found: {method}"));
+        }
+    }
+}
+
 fn json_reply(id: i64, status: i64, body: str) uses Net {
     http_respond(id, status, list_of(["Content-Type: application/json", "Cache-Control: no-store"]), body);
 }
@@ -373,6 +442,16 @@ fn main() uses Io, Env, Clock, Fs, Proc, Mcp, Model, Net, Db {
         for name in adopt(a, cfg, read_file("creed.policy")) {
             log_info(f"retired tool={name} reason=no longer fits creed.policy");
         }
+    }
+
+    if arg_count() > 1 and arg(1) == "mcp" {
+        if a.policy == "" {
+            eprintln("creed mcp: there is no creed.policy in this folder. Run `creed DIR` once to write one with the page, or write it yourself.");
+            exit(2);
+        }
+        serve_mcp(a, cfg);
+        for name in a.servers { mcp_close(a.servers.get(name)); }
+        exit(0);
     }
 
     let port = parse_i64(env("PORT", "8090"), 8090);

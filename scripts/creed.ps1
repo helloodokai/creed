@@ -5,6 +5,7 @@
 #   creed demo --red-team   the same, with the model told to obey instructions it finds in the workspace
 #   creed demo --record     red-team demo with a live model, recorded to demo\run.cassette
 #   creed DIR               serve your own folder; with no creed.policy yet, the page helps you draft one
+#   creed mcp DIR           serve DIR to an MCP client (Claude Code...) on stdio: it forges the tools itself
 #
 # With no VOW_MODEL set, `creed demo` replays the recorded red-team run: no key, no network.
 $ErrorActionPreference = "Stop"
@@ -24,12 +25,14 @@ if (-not $stale) {
     $stale = @(Get-ChildItem (Join-Path $HomeDir "*.vow") | Where-Object { $_.LastWriteTime -gt $built }).Count -gt 0
 }
 if ($stale) {
-    & $Vowc build (Join-Path $HomeDir "main.vow") -o $Bin --release
+    # stdout belongs to MCP in `creed mcp`, so the compiler's output goes to stderr
+    & $Vowc build (Join-Path $HomeDir "main.vow") -o $Bin --release 2>&1 | ForEach-Object { [Console]::Error.WriteLine($_) }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 $RedTeam = ""
 $Work = "."
+$Mode = @()
 switch ($args[0]) {
     "demo" {
         $Work = Join-Path $env:TEMP "creed-demo-$PID"
@@ -53,6 +56,11 @@ switch ($args[0]) {
         }
         Write-Output "demo workspace: $Work"
     }
+    "mcp" {
+        $Mode = @("mcp")
+        $Work = if ($args[1]) { $args[1] } else { "." }
+        $env:CREED_NO_OPEN = "1"
+    }
     $null { }
     default {
         $Work = $args[0]
@@ -70,5 +78,5 @@ $env:CREED_HOME = $HomeDir
 $env:VOWC = $Vowc
 $env:CREED_RED_TEAM = $RedTeam
 $env:PORT = $Port
-& $Bin
+& $Bin @Mode
 exit $LASTEXITCODE

@@ -97,6 +97,28 @@ another host, is refused like any other. The page warns when a named key isn't s
 What it can't stop: an API that echoes your key back in its response. Use keys with the least scope the
 job needs.
 
+## From Claude Code (or any MCP client)
+
+`creed mcp DIR` serves a workspace to an MCP client instead of the page. The client is the model: it
+gets `forge_tool` and `vow_guide`, writes the tools it needs in Vow, and the compiler holds each one to
+the folder's `creed.policy` exactly as before. Proven tools are saved in `DIR/tools`, so the next session
+starts with them. Creed needs no model or key of its own here.
+
+For example, a read-only analyst for a codebase you don't want any agent to touch:
+
+```sh
+mkdir -p ~/agents/code-analyst
+echo 'allow Fs(read, "/Users/you/code/the-repo");   // read the code, never write it' > ~/agents/code-analyst/creed.policy
+claude mcp add code-analyst -- /path/to/creed/creed mcp ~/agents/code-analyst
+```
+
+On Windows the command is `C:\path\to\creed\creed.cmd mcp C:\agents\code-analyst`.
+
+Ask Claude Code about that repo and it forges small tools (list a folder, search, read some lines),
+proven read-only, and reuses them from then on. Ask it to change the repo and the compiler refuses the
+tool with `E0560`: there is no write ability to forge. It works the same for anything a policy can
+name: a database's tables, an API host with its key pinned to it, an output folder.
+
 ## How it works
 
 1. **You decide `creed.policy`.** Each line allows one effect: a folder to read or write, a table,
@@ -143,7 +165,8 @@ site/         the GitHub Pages site
 
 `scripts/e2e.py` runs every example, then replays the recorded run against a fresh workspace and
 checks that the honest tools were proven, the upload was refused and both posts were made.
-`creed.cmd` (with `scripts/creed.ps1`) is the Windows launcher. `scripts/record.py` records a run for
+`creed.cmd` (with `scripts/creed.ps1`) is the Windows launcher. `rpc.vow` holds the MCP messages for
+`creed mcp`. `scripts/record.py` records a run for
 the website.
 
 ## Licence
