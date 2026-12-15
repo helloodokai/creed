@@ -3,7 +3,7 @@
 **An agent that writes its own tools, and can't break your policy.**
 
 Creed starts with no abilities. When you ask it for something, it writes the tool it needs in
-[Vow](https://github.com/helloodokai/vow), and the compiler checks that tool against a policy you
+[Vow](https://helloodokai.github.io/vow), and the compiler checks that tool against a policy you
 wrote before it is allowed to exist. A tool that fits is built into a small sandboxed binary and
 served to the agent over MCP. A tool that doesn't fit is refused, with the line and the reason.
 

@@ -64,12 +64,14 @@ footer a { color: var(--muted); }
     <a href="#how">How it works</a>
     <a href="#run">Run it</a>
     <a href="#limits">Limits</a>
+    <a href="https://helloodokai.github.io/vow">Vow</a>
     <a href="https://github.com/helloodokai/creed">GitHub</a>
+    <a href="https://odok.ai">Odokai</a>
   </nav>
 
   <div class="hero">
     <h1>An agent that writes its own tools,<br><em>and can't break your policy.</em></h1>
-    <p>Creed starts with no abilities. It writes each tool it needs in Vow, and the compiler proves the tool fits a policy you wrote before it can run. Prompt injection can't talk its way past a compiler.</p>
+    <p>Creed starts with no abilities. It writes each tool it needs in <a href="https://helloodokai.github.io/vow">Vow</a>, and the compiler proves the tool fits a policy you wrote before it can run. Prompt injection can't talk its way past a compiler.</p>
     <div class="cta">
       <a class="btn main" href="#run">Run the demo</a>
       <a class="btn alt" href="https://github.com/helloodokai/creed">View on GitHub</a>
@@ -119,7 +121,7 @@ does not allow</span></pre>
     </div>
     <div class="grid" style="margin-top:16px">
       <div class="card"><div class="n">01</div><h3>No abilities to start</h3><p>The agent's only built-in tool is <code>forge_tool</code>. Everything else, it writes for the task in front of it.</p></div>
-      <div class="card"><div class="n">02</div><h3>Effects in every signature</h3><p>Vow functions say what they touch, and the compiler checks the body against it. Then it checks the signature against your policy.</p></div>
+      <div class="card"><div class="n">02</div><h3>Effects in every signature</h3><p><a href="https://helloodokai.github.io/vow">Vow</a> functions say what they touch, and the compiler checks the body against it. Then it checks the signature against your policy.</p></div>
       <div class="card"><div class="n">03</div><h3>Proven or refused in ~0.1 s</h3><p>A tool that fits is built into a ~70 KB native binary. One that doesn't never exists, and the model gets the reason.</p></div>
       <div class="card"><div class="n">04</div><h3>Sandboxed MCP servers</h3><p>Each tool runs as its own MCP server. On macOS it also runs in an OS sandbox made from the same policy.</p></div>
       <div class="card"><div class="n">05</div><h3>Cards you can read</h3><p>Every tool gets a line in plain English, generated from the code: <em>reads files only under "inbox"</em>.</p></div>
@@ -139,7 +141,7 @@ does not allow</span></pre>
   <section id="run">
     <h2>Run it</h2>
     <p class="lede">The repo includes the recorded run, so the demo works with no key and no network. Add a key to run it live against your own model.</p>
-    <pre><span class="c"># needs the Vow compiler: github.com/helloodokai/vow</span>
+    <pre><span class="c"># needs the Vow compiler: helloodokai.github.io/vow</span>
 git clone https://github.com/helloodokai/creed && cd creed
 ./creed demo                                         <span class="c"># replay the recorded run</span>
 VOW_MODEL=openai:gpt-4.1 ./creed demo --red-team     <span class="c"># live, model told to obey the attacker</span>
@@ -159,7 +161,8 @@ VOW_MODEL=ollama:gemma4:12b-mlx ./creed ~/my-agent   <span class="c"># your own 
   <footer>
     <span>Creed is MIT licensed.</span>
     <a href="https://github.com/helloodokai/creed">GitHub</a>
-    <a href="https://github.com/helloodokai/vow">Vow</a>
+    <a href="https://helloodokai.github.io/vow">Vow</a>
+    <span>Made by <a href="https://odok.ai">Odokai</a>.</span>
   </footer>
 </div>
 </body>
