@@ -74,4 +74,4 @@ Rules that trip people up:
 - Database: `db_open("customers.db")`, `db_query(db, sql, list_of([a, b]))` returns a JSON array of rows (bind values with `?`); read it with `json_len(rows, "")`, `json_str(rows, "0.name", "")`, `json_i64(rows, "0.n", 0)`.
 - HTTP: `http_request("POST", url, list_of(["Content-Type: application/json"]), body)` returns `.ok`, `.status`, `.body`; it needs `Net("host")`.
 - JSON text: `json_quote(s)` makes a JSON string; build objects with f-strings (`{{` is a literal brace).
-- Paths are relative to the workspace folder. The tables in customers.db: customers(id, name, email, plan, card_last4, since).
+- Paths are relative to the workspace folder. The examples above come from another workspace: use the folders, databases and tables listed below.

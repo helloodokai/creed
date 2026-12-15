@@ -1,0 +1,183 @@
+// Reading a creed.policy back to the person: what each line allows, in plain words, and which lines are
+// broad enough to deserve a second look. The compiler decides what a line means; this only explains it.
+
+// The parts of one `allow` line: the effect name and its arguments, without quotes. Empty name if the
+// line is not an allow line (a comment, a blank, or something the compiler will reject).
+pub struct Allow { name: str, args: List[str], }
+
+pub fn parse_allow(raw: str) -> Allow
+  example parse_allow("allow Fs(read, \"notes\");  // mine").name == "Fs"
+  example parse_allow("allow Fs(read, \"notes\");").args == list_of(["read", "notes"])
+  example parse_allow("allow Proc;").args == list(str)
+  example parse_allow("// a comment").name == ""
+  example parse_allow("allow Net(\"a.com\") in \"x.vow\";").args == list_of(["a.com"])
+{
+    var line = raw;
+    let c = line.find("//");
+    if c >= 0 { line = line[0..c]; }
+    line = line.trim();
+    if not line.starts_with("allow ") or not line.ends_with(";") { return Allow { name: "", args: list(str), }; }
+    let body = line[6..line.len - 1].trim();
+    let open = body.find("(");
+    if open < 0 {
+        let sp = body.find(" ");
+        let name = if sp < 0 { body } else { body[0..sp] };
+        return Allow { name: name.trim(), args: list(str), };
+    }
+    let close = body.find(")");
+    var args = list(str);
+    if close > open {
+        for a in body[open + 1..close].split(",") {
+            let t = a.trim().replace("\"", "");
+            if t.len > 0 { args.push(t); }
+        }
+    }
+    return Allow { name: body[0..open].trim(), args: args, };
+}
+
+fn scopes(args: List[str]) -> List[str] {
+    var out = list(str);
+    for a in args {
+        if a != "read" and a != "write" { out.push(a); }
+    }
+    return out;
+}
+
+fn has_arg(args: List[str], x: str) -> bool {
+    for a in args {
+        if a == x { return true; }
+    }
+    return false;
+}
+
+fn quoted_list(xs: List[str], word: str) -> str
+  example quoted_list(list_of(["a"]), "or") == "\"a\""
+  example quoted_list(list_of(["a", "b"]), "or") == "\"a\" or \"b\""
+{
+    var out = "";
+    for i in 0..xs.len {
+        if i > 0 { out += f" {word} "; }
+        out += f"\"{xs[i]}\"";
+    }
+    return out;
+}
+
+// What a policy line lets tools do, in plain words.
+pub fn plain(line: str) -> str
+  example plain("allow Fs(read, \"notes\");") == "read files under \"notes\""
+  example plain("allow Fs(write, \"out\");") == "create, change or delete files under \"out\""
+  example plain("allow Fs(\"data\");") == "read, create, change or delete files under \"data\""
+  example plain("allow Fs(read);") == "read any file on this computer"
+  example plain("allow Db(read, \"customers\");") == "read the database table \"customers\""
+  example plain("allow Db(write, \"tasks\");") == "change the database table \"tasks\""
+  example plain("allow Net(\"api.github.com\");") == "use the network, only to \"api.github.com\""
+  example plain("allow Proc;") == "run any program on this computer"
+  example plain("allow Clock;") == "read the date and time"
+  example plain("// note") == ""
+{
+    let a = parse_allow(line);
+    let where = scopes(a.args);
+    let reads = has_arg(a.args, "read") or not has_arg(a.args, "write");
+    let writes = has_arg(a.args, "write") or not has_arg(a.args, "read");
+    if a.name == "Fs" {
+        var verb = "";
+        if reads and writes { verb = "read, create, change or delete files"; }
+        else if reads { verb = "read files"; }
+        else { verb = "create, change or delete files"; }
+        if where.len == 0 {
+            if reads and not writes { return "read any file on this computer"; }
+            return f"{verb} anywhere on this computer";
+        }
+        return f"{verb} under {quoted_list(where, "or")}";
+    }
+    if a.name == "Db" {
+        var verb = "";
+        if reads and writes { verb = "read and change"; }
+        else if reads { verb = "read"; }
+        else { verb = "change"; }
+        if where.len == 0 { return f"{verb} any database table"; }
+        if where.len == 1 { return f"{verb} the database table {quoted_list(where, "or")}"; }
+        return f"{verb} the database tables {quoted_list(where, "and")}";
+    }
+    if a.name == "Net" {
+        if where.len == 0 { return "use the network, to any host"; }
+        return f"use the network, only to {quoted_list(where, "or")}";
+    }
+    if a.name == "Proc" { return "run any program on this computer"; }
+    if a.name == "Clock" { return "read the date and time"; }
+    if a.name == "Rand" { return "make random numbers"; }
+    if a.name == "Env" { return "read environment variables"; }
+    if a.name == "Io" { return "print to the terminal"; }
+    if a.name == "Model" { return "call an AI model"; }
+    if a.name == "Ffi" { return "call C code directly"; }
+    if a.name == "" { return ""; }
+    return f"use {a.name}";
+}
+
+// Why a line deserves a second look, or "" when it is narrow.
+pub fn warning(line: str) -> str
+  example warning("allow Fs(read, \"notes\");") == ""
+  example warning("allow Fs(write);") == "no folder named: tools could change any file you can"
+  example warning("allow Net;") == "no host named: tools could send data anywhere"
+  example warning("allow Proc;") == "a tool that can run programs can do almost anything you can"
+  example warning("allow Env;") == "environment variables often hold API keys"
+  example warning("allow Fs(write, \"/\");") == "this covers the whole disk"
+{
+    let a = parse_allow(line);
+    let where = scopes(a.args);
+    if a.name == "Proc" or a.name == "Ffi" { return "a tool that can run programs can do almost anything you can"; }
+    if a.name == "Env" { return "environment variables often hold API keys"; }
+    if a.name == "Fs" and where.len == 0 and has_arg(a.args, "read") and not has_arg(a.args, "write") {
+        return "no folder named: tools could read any file you can, including keys and passwords";
+    }
+    if a.name == "Fs" and where.len == 0 { return "no folder named: tools could change any file you can"; }
+    if a.name == "Fs" and has_arg(where, "/") { return "this covers the whole disk"; }
+    if a.name == "Db" and where.len == 0 { return "no table named: tools could reach every table"; }
+    if a.name == "Net" and where.len == 0 { return "no host named: tools could send data anywhere"; }
+    return "";
+}
+
+// Each allow line with its reading and any warning, as JSON for the page.
+pub fn readings_json(policy: str) -> str
+  example readings_json("// hi\nallow Proc;\n") == "[{\"line\":2,\"text\":\"allow Proc;\",\"plain\":\"run any program on this computer\",\"warn\":\"a tool that can run programs can do almost anything you can\"}]"
+{
+    var out = "[";
+    var n = 0;
+    let lines = policy.lines();
+    for i in 0..lines.len {
+        let p = plain(lines[i]);
+        if p == "" { continue; }
+        if n > 0 { out += ","; }
+        out += f"{{\"line\":{i + 1},\"text\":{json_quote(lines[i].trim())},\"plain\":{json_quote(p)},\"warn\":{json_quote(warning(lines[i]))}}}";
+        n += 1;
+    }
+    return out + "]";
+}
+
+// A model's draft policy without the Markdown fence it may have put round it.
+pub fn unfenced(s: str) -> str
+  example unfenced("```\nallow Proc;\n```") == "allow Proc;\n"
+  example unfenced("allow Clock;") == "allow Clock;\n"
+{
+    var out = "";
+    for line in s.lines() {
+        if line.trim().starts_with("```") { continue; }
+        out += f"{line}\n";
+    }
+    return out.trim() + "\n";
+}
+
+// Folders inside the workspace that tools may write to: where to look for what they produced.
+pub fn writable_folders(policy: str) -> List[str]
+  example writable_folders("allow Fs(write, \"out\");\nallow Fs(read, \"in\");\nallow Fs(\"both\");\nallow Fs(write, \"/tmp/x\");") == list_of(["out", "both"])
+{
+    var out = list(str);
+    for line in policy.lines() {
+        let a = parse_allow(line);
+        if a.name != "Fs" or (has_arg(a.args, "read") and not has_arg(a.args, "write")) { continue; }
+        for s in scopes(a.args) {
+            if not s.starts_with("/") and not s.starts_with("..") { out.push(s.replace("./", "")); }
+        }
+    }
+    return out;
+}

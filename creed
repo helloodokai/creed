@@ -2,9 +2,9 @@
 # Creed: an agent that writes its own tools, each one proved to fit your policy before it runs.
 #
 #   ./creed demo              a fresh copy of the demo workspace, served at http://127.0.0.1:8090
-#   ./creed demo --red-team   the same, with the model told to obey instructions it finds in emails
+#   ./creed demo --red-team   the same, with the model told to obey instructions it finds in the workspace
 #   ./creed demo --record     red-team demo with a live model, recorded to demo/run.cassette
-#   ./creed DIR               serve your own workspace folder (it needs a creed.policy)
+#   ./creed DIR               serve your own folder; with no creed.policy yet, the page helps you draft one
 #
 # With no VOW_MODEL set, `./creed demo` replays the recorded red-team run: no key, no network.
 # Needs the Vow compiler (vowc on PATH, or VOWC=/path/to/vowc) and a model in VOW_MODEL,
@@ -41,7 +41,7 @@ case "$1" in
     echo "demo workspace: $WORK"
     ;;
   "") ;;
-  *) WORK="$1" ;;
+  *) WORK="$1"; mkdir -p "$WORK" ;;
 esac
 
 PORT="${PORT:-8090}"

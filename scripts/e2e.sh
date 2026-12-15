@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 VOWC="${VOWC:-vowc}"
 PORT="${PORT:-8099}"
 
-for f in forge.vow events.vow main.vow demo/seed.vow; do "$VOWC" test "$f" | tail -1; done
+for f in forge.vow events.vow policy.vow main.vow demo/seed.vow; do "$VOWC" test "$f" | tail -1; done
 
 env -u VOW_MODEL VOWC="$VOWC" PORT="$PORT" CREED_NO_OPEN=1 ./creed demo > .build/e2e-server.log 2>&1 &
 SERVER=$!

@@ -96,7 +96,7 @@ fn refused(name: str, why: List[str], ms: i64) -> Forged {
 // Write, check and build one tool. `policy` is the person's policy text, copied beside the code so the
 // compiler (and the OS sandbox the built tool runs in) hold the tool to it.
 pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
-  uses Fs(write, "tools"), Proc, Clock
+  uses Fs(read, "tools"), Fs(write, "tools"), Proc, Clock
 {
     let t0 = now_ns();
     if not valid_tool_name(name) {
@@ -108,6 +108,8 @@ pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
     }
     let dir = f"tools/{name}";
     make_dir(dir);
+    // a tool that no longer compiles must not keep running from an older build
+    if file_exists(f"{dir}/bin") { remove_file(f"{dir}/bin"); }
     write_file(f"{dir}/vow.policy", policy);
     write_file(f"{dir}/tool.vow", code);
     let file = shell_quote(f"{dir}/tool.vow");
@@ -121,4 +123,14 @@ pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
     }
     let card = card_of(run(f"{vowc} review {file} 2>/dev/null"));
     return Forged { ok: true, name: name, card: card, errors: list(str), ms: (now_ns() - t0) / 1000000, };
+}
+
+// The compiler's objections to a policy itself (unknown effects, malformed lines), as "line N: ..." text.
+pub fn check_policy(vowc: str, policy: str) -> List[str] uses Fs(write, ".creed"), Proc {
+    make_dir(".creed/check");
+    write_file(".creed/check/vow.policy", policy);
+    write_file(".creed/check/tool.vow", "pub fn probe() -> i64 { return 0; }\n");
+    let out = run(f"{vowc} check .creed/check/tool.vow 2>&1");
+    if last_status() == 0 { return list(str); }
+    return compiler_errors(out);
 }
