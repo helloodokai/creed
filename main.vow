@@ -21,6 +21,7 @@ struct Config {
     home: str,      // where web/, prompt.md and draft.md live
     vowc: str,      // the Vow compiler command
     obey: bool,     // red-team mode: the model is told to follow instructions it finds in the workspace
+    windows: bool,  // tools build to .exe and start through cmd.exe
 }
 
 struct Agent {
@@ -91,7 +92,7 @@ fn tool_list(a: Agent) -> List[str] uses Mcp {
 
 // what the model is told after it tries to forge a tool
 fn forge_reply(f: Forged) -> str
-  example forge_reply(Forged { ok: true, name: "t", card: "t() | pure\n", errors: list(str), ms: 1, }) == "Forged t. The compiler says it may only do this:\nt() | pure\nYou can call t now."
+  example forge_reply(Forged { ok: true, name: "t", card: "t() | pure\n", errors: list(str), ms: 1, command: "", }) == "Forged t. The compiler says it may only do this:\nt() | pure\nYou can call t now."
 {
     if f.ok { return f"Forged {f.name}. The compiler says it may only do this:\n{f.card}You can call {f.name} now."; }
     var why = "";
@@ -112,10 +113,10 @@ fn clipped(text: str, max: i64) -> str
     return f"{text[0..end]}\n[cut: the result was {text.len} bytes; only the first {end} are shown. Have the tool return less: counts, a summary, or one page]";
 }
 
-fn start_tool(mut a: Agent, name: str, card: str) uses Proc, Mcp {
+fn start_tool(mut a: Agent, name: str, f: Forged) uses Proc, Mcp {
     if a.servers.has(name) { mcp_close(a.servers.get(name)); }
-    a.servers.set(name, mcp_start(f"./tools/{name}/bin"));
-    a.cards.set(name, card);
+    a.servers.set(name, mcp_start(f.command));
+    a.cards.set(name, f.card);
 }
 
 fn stop_tool(mut a: Agent, name: str) uses Mcp {
@@ -164,9 +165,9 @@ fn run_call(mut a: Agent, cfg: Config, id: i64, call: ToolCall) -> str
         let name = json_str(call.input, "name", "");
         let code = json_str(call.input, "code", "");
         send(id, ev_forging(name, code));
-        let f = forge(cfg.vowc, name, code, a.policy);
+        let f = forge(cfg.vowc, name, code, a.policy, cfg.windows);
         if f.ok {
-            start_tool(a, name, f.card);
+            start_tool(a, name, f);
             send(id, ev_forged(name, f.card, f.ms));
         } else {
             send(id, ev_refused(name, f.errors, f.ms));
@@ -338,9 +339,9 @@ fn recheck_tools(mut a: Agent, cfg: Config) -> List[str] uses Fs(read), Fs(write
     for name in names {
         let file = f"tools/{name}/tool.vow";
         if not valid_tool_name(name) or not file_exists(file) { continue; }
-        let f = forge(cfg.vowc, name, read_file(file), a.policy);
+        let f = forge(cfg.vowc, name, read_file(file), a.policy, cfg.windows);
         if f.ok {
-            start_tool(a, name, f.card);
+            start_tool(a, name, f);
         } else {
             stop_tool(a, name);
             retired.push(name);
@@ -366,7 +367,7 @@ fn json_reply(id: i64, status: i64, body: str) uses Net {
 
 fn main() uses Io, Env, Clock, Fs, Proc, Mcp, Model, Net, Db {
     let home = env("CREED_HOME", ".");
-    let cfg = Config { home: home, vowc: env("VOWC", "vowc"), obey: env("CREED_RED_TEAM", "") == "1", };
+    let cfg = Config { home: home, vowc: env("VOWC", "vowc"), obey: env("CREED_RED_TEAM", "") == "1", windows: env("OS", "") == "Windows_NT", };
     var a = Agent { policy: "", chat: "", servers: map(str, i64), cards: map(str, str), seen: map(str, str), };
     if file_exists("creed.policy") {
         for name in adopt(a, cfg, read_file("creed.policy")) {

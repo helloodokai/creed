@@ -1,0 +1,57 @@
+# The end-to-end replay on macOS, Linux and Windows, against Vow's main branch. No key, no network:
+# the recorded run plays back, and the tools it writes are built and run in each OS's sandbox.
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: helloodokai/vow
+          path: .vow
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - run: echo "$GITHUB_WORKSPACE/.vow/bin" >> "$GITHUB_PATH"
+      - run: python3 -u scripts/e2e.py
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: helloodokai/vow
+          path: .vow
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-sqlite3
+      # What install.ps1 does for a person: vowc and gcc on PATH. Everything after runs in PowerShell.
+      - shell: pwsh
+        run: |
+          "$env:GITHUB_WORKSPACE\.vow\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - shell: pwsh
+        run: python -u scripts/e2e.py
+      - if: failure()
+        shell: pwsh
+        run: Get-Content .build\e2e-server.log -ErrorAction SilentlyContinue

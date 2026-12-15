@@ -11,6 +11,7 @@ pub struct Forged {
     card: str,          // what the tool may do, one line per function, from vowc review
     errors: List[str],  // why the compiler refused it, one line each
     ms: i64,            // check + build time
+    command: str,       // starts the tool's MCP server ("" when refused)
 }
 
 const MAX_CODE: i64 = 20000;
@@ -92,12 +93,39 @@ fn card_of(review: str) -> str {
 }
 
 fn refused(name: str, why: List[str], ms: i64) -> Forged {
-    return Forged { ok: false, name: name, card: "", errors: why, ms: ms, };
+    return Forged { ok: false, name: name, card: "", errors: why, ms: ms, command: "", };
+}
+
+// The compiler builds a tool to `bin`, or `bin.exe` on Windows.
+pub fn tool_bin(dir: str, windows: bool) -> str uses Alloc
+  example tool_bin("tools/a", false) == "tools/a/bin"
+  example tool_bin("tools/a", true) == "tools/a/bin.exe"
+{
+    if windows { return f"{dir}/bin.exe"; }
+    return f"{dir}/bin";
+}
+
+// The shell command that starts a built tool: run and mcp_start use /bin/sh, or cmd.exe on Windows.
+pub fn tool_command(dir: str, windows: bool) -> str uses Alloc
+  example tool_command("tools/a", false) == "./tools/a/bin"
+  example tool_command("tools/a", true) == "tools\\a\\bin.exe"
+{
+    if windows { return tool_bin(dir, true).replace("/", "\\"); }
+    return f"./{dir}/bin";
+}
+
+// Stderr thrown away, in the shell's own words.
+fn quiet(windows: bool) -> str
+  example quiet(false) == "2>/dev/null"
+  example quiet(true) == "2>nul"
+{
+    if windows { return "2>nul"; }
+    return "2>/dev/null";
 }
 
 // Write, check and build one tool. `policy` is the person's policy text, copied beside the code so the
 // compiler (and the OS sandbox the built tool runs in) hold the tool to it.
-pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
+pub fn forge(vowc: str, name: str, code: str, policy: str, windows: bool) -> Forged
   uses Fs(read, "tools"), Fs(write, "tools"), Proc, Clock
 {
     let t0 = now_ns();
@@ -111,7 +139,8 @@ pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
     let dir = f"tools/{name}";
     make_dir(dir);
     // a tool that no longer compiles must not keep running from an older build
-    if file_exists(f"{dir}/bin") { remove_file(f"{dir}/bin"); }
+    let bin = tool_bin(dir, windows);
+    if file_exists(bin) { remove_file(bin); }
     write_file(f"{dir}/vow.policy", compiler_policy(policy));
     write_file(f"{dir}/tool.vow", code);
     let file = shell_quote(f"{dir}/tool.vow");
@@ -119,18 +148,18 @@ pub fn forge(vowc: str, name: str, code: str, policy: str) -> Forged
     if last_status() != 0 {
         return refused(name, compiler_errors(checked), (now_ns() - t0) / 1000000);
     }
-    let built = run(f"{vowc} build {file} --mcp -o {shell_quote(f"{dir}/bin")} 2>&1");
+    let built = run(f"{vowc} build {file} --mcp -o {shell_quote(bin)} 2>&1");
     if last_status() != 0 {
         return refused(name, compiler_errors(built), (now_ns() - t0) / 1000000);
     }
-    let review = run(f"{vowc} review {file} 2>/dev/null");
+    let review = run(f"{vowc} review {file} {quiet(windows)}");
     let keys = secret_refusals(policy, review);
     if keys.len > 0 {
-        remove_file(f"{dir}/bin");
+        remove_file(bin);
         return refused(name, keys, (now_ns() - t0) / 1000000);
     }
     let card = card_of(review);
-    return Forged { ok: true, name: name, card: card, errors: list(str), ms: (now_ns() - t0) / 1000000, };
+    return Forged { ok: true, name: name, card: card, errors: list(str), ms: (now_ns() - t0) / 1000000, command: tool_command(dir, windows), };
 }
 
 // The compiler's objections to a policy itself (unknown effects, malformed lines), as "line N: ..." text.
